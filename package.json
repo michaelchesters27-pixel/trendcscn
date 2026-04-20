@@ -1,0 +1,13 @@
+{
+  "name": "trend-continuation-scanner",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "EUR/USD Trend Continuation Scanner with Netlify Functions and Supabase",
+  "scripts": {
+    "start": "netlify dev"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.49.1"
+  }
+}

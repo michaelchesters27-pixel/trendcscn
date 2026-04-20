@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>EUR/USD Trend Continuation Scanner</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root{
+      --bg:#0b0f14;--panel:#111823;--panel2:#0f1520;--line:#243041;--text:#eef3f8;--muted:#9aa8b7;
+      --good:#19c37d;--warn:#f5b942;--bad:#f25f5c;--accent:#4da3ff;
+    }
+    *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--text);font-family:Arial,sans-serif}
+    .wrap{max-width:1280px;margin:0 auto;padding:20px}
+    .grid{display:grid;grid-template-columns:1.2fr .8fr;gap:18px}
+    .card{background:linear-gradient(180deg,var(--panel),var(--panel2));border:1px solid var(--line);border-radius:18px;padding:18px;box-shadow:0 8px 30px rgba(0,0,0,.25)}
+    .headline{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;margin-bottom:12px}
+    h1{font-size:28px;margin:0} .muted{color:var(--muted)} .state{font-size:34px;font-weight:700}
+    .badge{display:inline-block;padding:6px 10px;border:1px solid var(--line);border-radius:999px;color:var(--muted)}
+    .btn{background:var(--accent);border:none;color:#fff;padding:10px 14px;border-radius:10px;font-weight:700;cursor:pointer}
+    .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:14px}
+    .stat{background:#0d131d;border:1px solid var(--line);border-radius:14px;padding:14px}
+    .stat .k{font-size:12px;color:var(--muted)} .stat .v{font-size:22px;font-weight:700;margin-top:4px}
+    .checklist{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+    .item{padding:12px;border:1px solid var(--line);border-radius:14px;background:#0d131d}
+    .label{font-size:12px;color:var(--muted);margin-bottom:4px}
+    .value{font-size:16px;font-weight:700}
+    table{width:100%;border-collapse:collapse} th,td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:left;font-size:14px}
+    th{color:var(--muted);font-weight:600}
+    .good{color:var(--good)} .warn{color:var(--warn)} .bad{color:var(--bad)}
+    @media (max-width: 980px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.checklist{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="headline">
+    <div>
+      <h1>Trend Continuation Scanner</h1>
+      <div class="muted">EUR/USD • Background-driven • 1:2 fixed RR • DST-safe</div>
+    </div>
+    <div style="display:flex;gap:10px;align-items:center">
+      <span id="nextScan" class="badge">Next scan: -</span>
+      <button id="refreshBtn" class="btn">Run Scan Now</button>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <div class="state" id="mainState">Awaiting first scan</div>
+      <div class="muted" id="summaryText">Waiting for first scheduled scan</div>
+      <div class="stats">
+        <div class="stat"><div class="k">Total Ideas</div><div class="v" id="totalIdeas">0</div></div>
+        <div class="stat"><div class="k">Wins</div><div class="v" id="wins">0</div></div>
+        <div class="stat"><div class="k">Losses</div><div class="v" id="losses">0</div></div>
+        <div class="stat"><div class="k">Win Rate</div><div class="v" id="winRate">0%</div></div>
+      </div>
+      <div style="height:16px"></div>
+      <div class="checklist">
+        <div class="item"><div class="label">Bias</div><div class="value" id="bias">-</div></div>
+        <div class="item"><div class="label">RR Model</div><div class="value" id="rrModel">1:2 fixed</div></div>
+        <div class="item"><div class="label">Trend Context</div><div class="value" id="trendContext">-</div></div>
+        <div class="item"><div class="label">Pullback Context</div><div class="value" id="pullbackContext">-</div></div>
+        <div class="item"><div class="label">Confirmation Context</div><div class="value" id="confirmationContext">-</div></div>
+        <div class="item"><div class="label">Last Scan</div><div class="value" id="lastScan">-</div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="font-size:20px;font-weight:700;margin-bottom:8px">Scanner Status</div>
+      <div class="checklist">
+        <div class="item"><div class="label">Market Open</div><div class="value" id="marketOpen">-</div></div>
+        <div class="item"><div class="label">Active Window</div><div class="value" id="activeWindow">-</div></div>
+        <div class="item"><div class="label">Monitor Window</div><div class="value" id="monitorWindow">-</div></div>
+        <div class="item"><div class="label">Can Open New Trades</div><div class="value" id="canOpenNewTrades">-</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div style="height:18px"></div>
+
+  <div class="card">
+    <div style="font-size:20px;font-weight:700;margin-bottom:12px">Past Ideas</div>
+    <div style="overflow:auto">
+      <table>
+        <thead>
+          <tr>
+            <th>Time</th><th>Direction</th><th>Entry</th><th>Stop</th><th>Target</th><th>RR</th><th>Status</th><th>Note</th>
+          </tr>
+        </thead>
+        <tbody id="ideasBody">
+          <tr><td colspan="8" class="muted">No ideas logged yet</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+  const els = {
+    mainState: document.getElementById('mainState'),
+    summaryText: document.getElementById('summaryText'),
+    nextScan: document.getElementById('nextScan'),
+    totalIdeas: document.getElementById('totalIdeas'),
+    wins: document.getElementById('wins'),
+    losses: document.getElementById('losses'),
+    winRate: document.getElementById('winRate'),
+    bias: document.getElementById('bias'),
+    rrModel: document.getElementById('rrModel'),
+    trendContext: document.getElementById('trendContext'),
+    pullbackContext: document.getElementById('pullbackContext'),
+    confirmationContext: document.getElementById('confirmationContext'),
+    lastScan: document.getElementById('lastScan'),
+    marketOpen: document.getElementById('marketOpen'),
+    activeWindow: document.getElementById('activeWindow'),
+    monitorWindow: document.getElementById('monitorWindow'),
+    canOpenNewTrades: document.getElementById('canOpenNewTrades'),
+    ideasBody: document.getElementById('ideasBody'),
+    refreshBtn: document.getElementById('refreshBtn')
+  };
+
+  function fmt(v) { return v == null ? '-' : v; }
+  function yesNo(v) { return v ? 'YES' : 'NO'; }
+  function when(s) {
+    if (!s) return '-';
+    const d = new Date(s);
+    return isNaN(d) ? s : d.toLocaleString('en-GB');
+  }
+
+  function render(data) {
+    const s = data.scanner;
+    const st = data.stats;
+    els.mainState.textContent = s.state || 'NO_TRADE';
+    els.summaryText.textContent = s.summary || '-';
+    els.nextScan.textContent = 'Next scan: ' + (s.nextScanText || '-');
+    els.totalIdeas.textContent = st.totalIdeas ?? 0;
+    els.wins.textContent = st.wins ?? 0;
+    els.losses.textContent = st.losses ?? 0;
+    els.winRate.textContent = st.winRate ?? '0%';
+    els.bias.textContent = fmt(s.bias);
+    els.rrModel.textContent = fmt(s.rrModel);
+    els.trendContext.textContent = fmt(s.trendContext);
+    els.pullbackContext.textContent = fmt(s.pullbackContext);
+    els.confirmationContext.textContent = fmt(s.confirmationContext);
+    els.lastScan.textContent = when(s.lastScanAt);
+    els.marketOpen.textContent = yesNo(s.marketOpen);
+    els.activeWindow.textContent = yesNo(s.activeWindow);
+    els.monitorWindow.textContent = yesNo(s.monitorWindow);
+    els.canOpenNewTrades.textContent = yesNo(s.canOpenNewTrades);
+
+    if (!data.ideas || !data.ideas.length) {
+      els.ideasBody.innerHTML = '<tr><td colspan="8" class="muted">No ideas logged yet</td></tr>';
+      return;
+    }
+    els.ideasBody.innerHTML = data.ideas.map(row => `
+      <tr>
+        <td>${when(row.createdAt)}</td>
+        <td>${fmt(row.direction)}</td>
+        <td>${fmt(row.entry)}</td>
+        <td>${fmt(row.stop)}</td>
+        <td>${fmt(row.target)}</td>
+        <td>${fmt(row.rr)}</td>
+        <td>${fmt(row.status)}</td>
+        <td>${fmt(row.setupNote)}</td>
+      </tr>
+    `).join('');
+  }
+
+  async function loadState() {
+    try {
+      els.refreshBtn.disabled = true;
+      const response = await fetch('/api/state', { cache: 'no-store' });
+      const contentType = response.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) throw new Error('State endpoint did not return JSON');
+      const data = await response.json();
+      if (!response.ok || !data.ok) throw new Error(data.error || 'Failed to load scanner');
+      render(data);
+    } catch (err) {
+      els.summaryText.textContent = err.message || 'Failed to load scanner';
+    } finally {
+      els.refreshBtn.disabled = false;
+    }
+  }
+
+  els.refreshBtn.addEventListener('click', async () => {
+    try {
+      els.refreshBtn.disabled = true;
+      await fetch('/api/manual-scan', { cache: 'no-store' });
+    } catch (e) {
+    } finally {
+      await loadState();
+      els.refreshBtn.disabled = false;
+    }
+  });
+
+  loadState();
+  setInterval(loadState, 10000);
+</script>
+</body>
+</html>

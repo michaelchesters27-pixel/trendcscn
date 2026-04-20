@@ -1,0 +1,26 @@
+[build]
+  publish = "public"
+  functions = "netlify/functions"
+
+[[redirects]]
+  from = "/api/state"
+  to = "/.netlify/functions/state"
+  status = 200
+
+[[redirects]]
+  from = "/api/manual-scan"
+  to = "/.netlify/functions/manual-scan"
+  status = 200
+
+[functions]
+  node_bundler = "esbuild"
+
+# Wake every 15 minutes on weekdays.
+# Backend London-time logic decides whether this is inside the 07:00-17:00 active window.
+[functions."scan-active"]
+  schedule = "*/15 * * * 1-5"
+
+# Wake hourly on weekdays.
+# Backend London-time logic decides whether this is one of the 17:00 / 19:00 / 21:00 monitor runs.
+[functions."scan-monitor"]
+  schedule = "0 * * * 1-5"
